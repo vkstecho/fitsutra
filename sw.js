@@ -5,17 +5,30 @@
 //   - Firebase/Google APIs : bypass cache entirely
 // Result: users always get the latest app on next load, no manual cache clear.
 
-const CACHE = 'fitsutra-v4-auto';
+const base = new URL('./', self.location.href);
+const prefix = 'fitsutra-scope-' + encodeURIComponent(base.pathname) + ':';
+const CACHE = prefix + 'evergreen-2';
 const STATIC_ASSETS = [
+  '/index.html',
   '/manifest.json',
+  '/assets/DMSans_400Regular.ttf',
+  '/assets/DMSans_700Bold.ttf',
+  '/assets/NotoSansDevanagari-Bold.ttf',
+  '/assets/NotoSansDevanagari-Regular.ttf',
+  '/assets/photography.webp',
+  '/assets/ui.css',
+  '/assets/ui.js',
+
   '/icon-192-1.png',
   '/icon-512-1.png',
   '/icon-96-1.png',
+  '/icon-maskable-192.png',
+  '/icon-maskable-512.png',
   '/apple-touch-icon.png',
   '/favicon.ico',
   '/favicon-16.png',
   '/favicon-32.png',
-];
+].map(path => new URL(path.slice(1), base).href);
 
 // ── INSTALL: precache static assets, take over immediately ──
 self.addEventListener('install', e => {
@@ -30,7 +43,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => (k.startsWith(prefix) && k !== CACHE) || (base.pathname === '/' && /^fitsutra-v[0-9]/.test(k))).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -57,7 +70,7 @@ self.addEventListener('fetch', e => {
   //    This is the critical fix: always try to fetch fresh HTML so app updates are picked up.
   const isHTML = req.mode === 'navigate' ||
                  req.destination === 'document' ||
-                 url.pathname === '/' ||
+                 url.pathname === base.pathname ||
                  url.pathname.endsWith('.html');
 
   if (isHTML) {
@@ -71,7 +84,7 @@ self.addEventListener('fetch', e => {
           }
           return res;
         })
-        .catch(() => caches.match(req).then(r => r || caches.match('/index.html')))
+        .catch(() => caches.match(req).then(r => r || caches.match(new URL('index.html', base).href)))
     );
     return;
   }
@@ -105,8 +118,8 @@ self.addEventListener('push', e => {
   e.waitUntil(
     self.registration.showNotification(data.title || 'FitSutra 💪', {
       body:    data.body  || 'Time to log your activity!',
-      icon:    '/icon-192-1.png',
-      badge:   '/icon-96-1.png',
+      icon:    new URL('icon-192-1.png',base).href,
+      badge:   new URL('icon-96-1.png',base).href,
       tag:     'fitsutra',
       renotify: true,
       actions: [
@@ -119,5 +132,5 @@ self.addEventListener('push', e => {
 
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  e.waitUntil(clients.openWindow('/'));
+  e.waitUntil(clients.openWindow(base.href));
 });
